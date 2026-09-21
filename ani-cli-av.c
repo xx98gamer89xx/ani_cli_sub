@@ -4,11 +4,10 @@
 #include <sys/stat.h>
 #include <ctype.h>
 #ifdef _WIN32
-    #define CURL_STATICLIB
-    #include "windows_libs/cJSON-1.7.19/cJSON.h"
-    #include "windows_libs/PDCurses-3.9/curses.h"
+    #include <curl/curl.h>
+    #include "cjson/cJSON.h"
+    #include "curses.h"
     #include "stdbool.h"
-    #include "windows_libs/curl-8.21.0_7-win64-mingw/include/curl/curl.h"
 #else
     #include "cJSON.h"
     #include "ncurses.h"
@@ -160,77 +159,80 @@ void startup_checks()
     fclose(fcookies);
 }
 
-void parse_search(cJSON *array)
+void search_animes(char search[])
 {
-  cJSON *slug;
-  cJSON *id;
-  cJSON *item = array ? array->child : 0;
-  int i = 0;
-  avaliable_animes_count = 0;
-  while (item)
+  struct MemoryStruct response_data;
+  response_data.memory = malloc(1);
+  response_data.size = 0;
+  response_length = 0;
+
+  char search_string[1000];
+  snprintf(search_string, 1000, "https://animeav1.com/catalogo\?search=%s", search);
+  for (int i = 0; i<strlen(search_string); i++)
   {
-        bool saved = false;
-        slug = cJSON_GetObjectItem(item, "slug");
-        item=item->next;
-        avaliable_animes_count += 1;
-        avaliable_animes = realloc(avaliable_animes, avaliable_animes_count * sizeof(struct anime_data));
-        strcpy(avaliable_animes[i].slug, slug->valuestring);
-        strcpy(avaliable_animes[i].last_episode, "1");
-        i++;
+    if (search_string[i] == ' ')
+    {
+        search_string[i] = '+';
+    }
   }
-}
 
-char* search_animes(char search[])
-{
-    struct MemoryStruct response_data;
-    response_data.memory = malloc(1);
-    response_data.size = 0;  
-    response_length = 0;
-    
-    CURLcode result;
-    CURL *curl;
-    struct curl_slist *slist1;
+  CURLcode result;
+  CURL *curl;
 
-    char search_string[1000] = "{\"query\":\"";
-    strcat(search_string, search);
-    strcat(search_string, "\"}");
+  curl = curl_easy_init();
+  curl_easy_setopt(curl, CURLOPT_BUFFERSIZE, 102400L);
+  curl_easy_setopt(curl, CURLOPT_URL, search_string);
+  curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 1L);
+  curl_easy_setopt(curl, CURLOPT_USERAGENT, "curl/8.22.0");
+  curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 50L);
+  curl_easy_setopt(curl, CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2);
+  curl_easy_setopt(curl, CURLOPT_TCP_KEEPALIVE, 1L);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, callback);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&response_data);
+  result = curl_easy_perform(curl);
 
-    slist1 = NULL;
-    slist1 = curl_slist_append(slist1, "User-Agent: Mozilla/5.0");
-    slist1 = curl_slist_append(slist1, "Content-Type: application/json");
+  response = realloc(response, response_data.size + 1);
+  memcpy(response, response_data.memory, response_data.size);
+  *(response + response_data.size) = '\0';
+  response_length = response_data.size;
+  bool searching = true;
+  char substring[100] = "/media/";
+  char* string_search = response;
+  avaliable_animes_count = 0;
 
-    curl = curl_easy_init();
-    curl_easy_setopt(curl, CURLOPT_BUFFERSIZE, 102400L);
-    curl_easy_setopt(curl, CURLOPT_URL, "https://animeav1.com/api/search");
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 1L);
-    curl_easy_setopt(curl, CURLOPT_VERBOSE, 0);
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, search_string);
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, strlen(search_string));
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, slist1);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "curl/8.20.0");
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 50L);
-    curl_easy_setopt(curl, CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2);
-    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "POST");
-    curl_easy_setopt(curl, CURLOPT_TCP_KEEPALIVE, 1L);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, callback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&response_data);
-    result = curl_easy_perform(curl);
+  while (searching == true)
+  {
+    char* coincidence = strstr(string_search, substring);
+    if (coincidence == NULL)
+    {
+        searching = false;
+    }
+    else
+    {
+        char* start_string = coincidence + strlen(substring);
+        char* end_string = strstr(start_string, "\"");
+        int string_length = end_string - start_string;
+        char anime_slug[1000];
+        memcpy(anime_slug, start_string, string_length);
+        anime_slug[string_length] = '\0';
 
-    response = realloc(response, response_data.size + 1);
-    memcpy(response, response_data.memory, response_data.size);
-    *(response + response_data.size) = '\0';
-    response_length = response_data.size;
+        fprintf(stderr, "\nANIME RESULT = %s\n", anime_slug);
 
+        avaliable_animes = realloc(avaliable_animes, (avaliable_animes_count + 1) * sizeof(struct anime_data));
+        strcpy(avaliable_animes[avaliable_animes_count].slug, anime_slug);
+        strcpy(avaliable_animes[avaliable_animes_count].last_episode, "1");
+        avaliable_animes_count += 1;
 
-    curl_easy_cleanup(curl);
-    curl = NULL;
-    curl_slist_free_all(slist1);
-    slist1 = NULL;
-    cJSON *json_response = cJSON_Parse(response);
-    parse_search(json_response);
-    cJSON_Delete(json_response);
-    free(response_data.memory);
-    free(response);
+        string_search=start_string+1;
+    }
+  }
+
+  curl_easy_cleanup(curl);
+  curl = NULL;
+
+  free(response_data.memory);
+  free(response);
+  return;
 }
 
 char* get_episodes(char slug[], int *max_episodes)
@@ -554,9 +556,11 @@ int get_mp4upload_download_link(char cookies_jar[], char embedded_link[], char f
   bool iterating = true;
   char *coincidence = headers;
   char substring[11];
-
-  strcpy(substring, "location: ");
-
+  #ifdef _WIN32
+    strcpy(substring, "Location: ");
+  #else
+    strcpy(substring, "location: ");
+  #endif
   static char download_link[2000];
   while (iterating == true)
   {
