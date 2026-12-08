@@ -1406,6 +1406,12 @@ int menu_logic()
 
     char** options = NULL;
 
+    if (avaliable_animes_count == 0)
+    {
+        avaliable_animes = realloc(avaliable_animes, (1) * sizeof(struct anime_data));
+		avaliable_animes[0].max_episode = 0;
+    }
+
     for (int i = 0; i < avaliable_animes_count; i++)
     {
         options = realloc(options, ((i + 1) * sizeof(char*)));
@@ -1437,6 +1443,17 @@ int menu_logic()
                 manage_arrow_keys(input, &selection, max_selection);
             break;
             case '\n':
+				fprintf(stderr, "selection: %p\n", &selection);
+            	fprintf(stderr, "options: %p\n", &options);
+            	fprintf(stderr, "mode: %p\n", &mode);
+                fprintf(stderr, "max_selection: %p\n", &max_selection);
+				fprintf(stderr, "selected anime: %p %i\n", &selected_anime, selected_anime);
+				fprintf(stderr, "avaliable animes count: %i\n", avaliable_animes_count);
+            	fprintf(stderr, "search: %s\n", search);
+            	fprintf(stderr, "menu: %i\n", menu);
+                fprintf(stderr, "selected_episode: %p\n", &selected_episode);
+                fprintf(stderr, "max episode: %i\n", avaliable_animes[selected_anime].max_episode);
+                fprintf(stderr, "search_string: %p\n", &search_string);
                 manage_enter(&selection, &options, &mode, &max_selection, &selected_anime, search, menu, &selected_episode, avaliable_animes[selected_anime].max_episode, &search_string);
             break;  
             default:
