@@ -1472,6 +1472,7 @@ int main(int argc, char* argv[])
          home);
 
     #endif
+    startup_checks();
     if (argc > 1)
     {
         for (int i = 1; i < argc; i++)
@@ -1528,6 +1529,5 @@ int main(int argc, char* argv[])
         }
         free(config_file_path);
     }
-    startup_checks();
     menu_logic();
 }
